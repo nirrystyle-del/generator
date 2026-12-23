@@ -2005,7 +2005,7 @@ function buildForecastData(name, dobForCalc, year) {
 }
 
 // ===== VZHLED: PÍSMA A ČERNOBÍLÁ VERZE =====
-const PDF_BASE = window.FORECAST_PDF_BASE || "https://cdn.jsdelivr.net/gh/nirrystyle-del/generator@8413e119bce388f1ebd802417910181eeccf9a17/pdf/";
+const PDF_BASE = window.FORECAST_PDF_BASE || "https://cdn.jsdelivr.net/gh/nirrystyle-del/generator@d36db0e20cbc1eeacef10758affbf892f4e20d32/pdf/";
 
 function fontFaces() {
   const list = [
@@ -2130,7 +2130,14 @@ async function generateForecast() {
   setStatus("Prognóza je hotová. Můžete ji zkontrolovat a stáhnout.");
 }
 
-function loadScript(src) {
+function loadScript(src, tries = 4) {
+  return loadScriptOnce(src).catch(e => {
+    if (tries <= 1) throw e;
+    return new Promise(ok => setTimeout(ok, 1500)).then(() => loadScript(src, tries - 1));
+  });
+}
+
+function loadScriptOnce(src) {
   return new Promise((resolve, reject) => {
     const el = document.createElement("script");
     el.src = src;
