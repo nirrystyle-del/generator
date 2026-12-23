@@ -2005,7 +2005,7 @@ function buildForecastData(name, dobForCalc, year) {
 }
 
 // ===== VZHLED: PÍSMA A ČERNOBÍLÁ VERZE =====
-const PDF_BASE = window.FORECAST_PDF_BASE || "https://cdn.jsdelivr.net/gh/nirrystyle-del/generator@d36db0e20cbc1eeacef10758affbf892f4e20d32/pdf/";
+const PDF_BASE = window.FORECAST_PDF_BASE || "https://cdn.jsdelivr.net/gh/nirrystyle-del/generator@6adeda76523ad3f9b3011bad297f0cf2debeca6e/pdf/";
 
 function fontFaces() {
   const list = [
