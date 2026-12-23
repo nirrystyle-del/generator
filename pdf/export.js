@@ -14,15 +14,22 @@
   var FAMILY = { garamond: "EB Garamond", garamondItalic: "EB Garamond", cormorant: "Cormorant Garamond", cormorantItalic: "Cormorant Garamond", cinzel: "Cinzel", znaky: "Znaky" };
   var fontBytes = null;
 
+  function getFont(url, tries) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error("Písmo se nenačetlo");
+      return r.arrayBuffer();
+    }).catch(function (e) {
+      if (tries <= 1) throw e;
+      return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return getFont(url, tries - 1); });
+    });
+  }
+
   function loadFonts(base) {
     if (!fontBytes) {
       var names = [];
       Object.keys(FACES).forEach(function (k) { FACES[k].forEach(function (f) { names.push(f[1]); }); });
       fontBytes = Promise.all(names.map(function (n) {
-        return fetch(base + n + ".ttf").then(function (r) {
-          if (!r.ok) throw new Error("Písmo se nenačetlo");
-          return r.arrayBuffer();
-        });
+        return getFont(base + n + ".ttf", 5);
       })).then(function (list) {
         var out = {};
         names.forEach(function (n, i) { out[n] = new Uint8Array(list[i]); });
