@@ -565,7 +565,7 @@ function buildHtml(data) {
       <meta charset="UTF-8">
       <title>Roční prognóza</title>
       <style>
-${fontFaces()}
+${data.noFonts ? "" : fontFaces()}
 /* ======================================================
    PALETA
    ====================================================== */
@@ -1437,6 +1437,10 @@ a.cal-link { display: block; color: inherit; text-decoration: none; }
 .nav-back { margin-top: 26px; display: flex; justify-content: center; gap: 34px; font-family: "Cinzel", serif; font-size: 10.5pt; letter-spacing: 2px; text-transform: uppercase; }
 .nav-back a { color: #F0D899; text-decoration: none; border-bottom: 1px solid rgba(240,216,153,.5); padding-bottom: 3px; }
 .nav-month { margin-top: 40px; }
+/* Měsíc, který zasahuje do šesti týdnů, se musí vejít na jednu stranu */
+.calendar-table.six-weeks td { height: 50px; padding: 0; }
+.six-weeks .day-energy { line-height: 1.2; margin-top: 0; }
+.six-weeks + .legend { line-height: 1.65; }
 .cal-hint { text-align: center; font-style: italic; color: #F0D899; margin: 14px 0 0; font-size: 12pt; }
 .guide-page ol, .guide-page ul { margin: 6px 0 14px; padding-left: 22px; }
 .guide-page li { margin-bottom: 7px; line-height: 1.45; }
@@ -1821,7 +1825,7 @@ ${data.includeNextYear ? renderPlanetYearPages(data.year + 1, data.nextPlanetYea
             <h1>Kalendář na ${month.name.charAt(0).toUpperCase() + month.name.slice(1)} ${month.year}</h1>
             <p><strong>Energie měsíce:</strong> ${month.energy}</p>
 
-            <table class="calendar-table">
+            <table class="calendar-table${(buildCalendarRows(month.days, mi).match(/<tr>/g) || []).length > 5 ? " six-weeks" : ""}">
               <thead>
                 <tr>
                   <th>Po</th>
@@ -2005,7 +2009,11 @@ function buildForecastData(name, dobForCalc, year) {
 }
 
 // ===== VZHLED: PÍSMA A ČERNOBÍLÁ VERZE =====
-const PDF_BASE = window.FORECAST_PDF_BASE || "https://cdn.jsdelivr.net/gh/nirrystyle-del/generator@6adeda76523ad3f9b3011bad297f0cf2debeca6e/pdf/";
+// Soubory pro PDF se berou z hlavní adresy, a když neodpovídá, ze záložní.
+const PDF_BASES = window.FORECAST_PDF_BASE ? [window.FORECAST_PDF_BASE] : [
+  "https://cdn.jsdelivr.net/gh/nirrystyle-del/generator@633133ad68a876894605f17da4861fdef3d47234/pdf/",
+  "https://raw.githubusercontent.com/nirrystyle-del/generator/633133ad68a876894605f17da4861fdef3d47234/pdf/"
+];
 
 function fontFaces() {
   const list = [
@@ -2015,7 +2023,7 @@ function fontFaces() {
     ["Cormorant Garamond", 600, "normal", "CormorantGaramond-600"], ["Cormorant Garamond", 400, "italic", "CormorantGaramond-Italic-400"],
     ["Cinzel", 500, "normal", "Cinzel-500"], ["Cinzel", 600, "normal", "Cinzel-600"], ["Cinzel", 700, "normal", "Cinzel-700"]
   ];
-  return list.map(f => `@font-face { font-family: "${f[0]}"; font-weight: ${f[1]}; font-style: ${f[2]}; src: url("${PDF_BASE}${f[3]}.ttf"); }`).join("\n");
+  return list.map(f => `@font-face { font-family: "${f[0]}"; font-weight: ${f[1]}; font-style: ${f[2]}; src: ${PDF_BASES.map(b => `url("${b}${f[3]}.ttf")`).join(", ")}; }`).join("\n");
 }
 
 function coverColors(svg, bw) {
@@ -2130,28 +2138,30 @@ async function generateForecast() {
   setStatus("Prognóza je hotová. Můžete ji zkontrolovat a stáhnout.");
 }
 
-function loadScript(src, tries = 4) {
-  return loadScriptOnce(src).catch(e => {
-    if (tries <= 1) throw e;
-    return new Promise(ok => setTimeout(ok, 1500)).then(() => loadScript(src, tries - 1));
-  });
-}
-
-function loadScriptOnce(src) {
-  return new Promise((resolve, reject) => {
-    const el = document.createElement("script");
-    el.src = src;
-    el.onload = resolve;
-    el.onerror = () => { el.remove(); reject(new Error("Nepodařilo se načíst " + src)); };
-    document.head.appendChild(el);
-  });
+async function getPdfFile(name) {
+  let error;
+  for (let round = 0; round < 3; round++) {
+    for (const base of PDF_BASES) {
+      try {
+        const res = await fetch(base + name);
+        if (res.ok) return await res.arrayBuffer();
+        error = new Error(name + ": " + res.status);
+      } catch (e) { error = e; }
+    }
+    await new Promise(ok => setTimeout(ok, 1500));
+  }
+  throw error;
 }
 
 async function loadPdfTools() {
-  if (!window.PDFLib) await loadScript(PDF_BASE + "pdf-lib.min.js");
-  if (!window.fontkit) await loadScript(PDF_BASE + "fontkit.min.js");
-  if (!window.fflate) await loadScript(PDF_BASE + "fflate.min.js");
-  if (!window.PrognozaPdf) await loadScript(PDF_BASE + "export.js");
+  const tools = [["PDFLib", "pdf-lib.min.js"], ["fontkit", "fontkit.min.js"], ["fflate", "fflate.min.js"], ["PrognozaPdf", "export.js"]];
+  for (const [key, file] of tools) {
+    if (window[key]) continue;
+    const el = document.createElement("script");
+    el.textContent = new TextDecoder().decode(await getPdfFile(file));
+    document.head.appendChild(el);
+    if (!window[key]) throw new Error("Nepodařilo se spustit " + file);
+  }
 }
 
 async function makeForecastPdf(data, bw, label) {
@@ -2159,9 +2169,9 @@ async function makeForecastPdf(data, bw, label) {
   iframe.id = "pdfFrame";
   document.body.appendChild(iframe);
   try {
-    await setIframeHtml(iframe, forecastHtml(data, bw));
+    await setIframeHtml(iframe, forecastHtml({ ...data, noFonts: true }, bw));
     return await window.PrognozaPdf.makePdf(iframe, "Roční prognóza " + data.year + " - " + data.name, {
-      base: PDF_BASE,
+      getFile: getPdfFile,
       gray: bw,
       layout: fitForecastPages,
       progress: (done, all) => setStatus(label + ": strana " + done + " z " + all + ". Nechte prosím tuto stránku otevřenou.")
